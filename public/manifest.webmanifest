@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Study Bud — Study planner",
+  "short_name": "Study Bud",
+  "description": "A calm companion for your timetable, deadlines and reading goals.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f4ee",
+  "theme_color": "#f6f4ee",
+  "icons": [
+    { "src": "/icons/study-bud.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
