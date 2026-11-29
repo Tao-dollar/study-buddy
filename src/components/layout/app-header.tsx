@@ -1,16 +1,41 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, LogOut, MessageSquareText, Settings, Shield, Sprout } from "lucide-react";
+import {
+  Bell,
+  BookOpen,
+  CalendarDays,
+  Download,
+  LayoutDashboard,
+  ListTodo,
+  LogOut,
+  Menu,
+  MessageSquareText,
+  Settings,
+  Shield,
+  Sprout,
+  Trophy,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { applyTheme } from "@/lib/theme";
 import { getAdminStatus } from "@/lib/admin.functions";
+import { useInstallPrompt } from "@/hooks/use-install-prompt";
 
 export function AppHeader() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { installed, install } = useInstallPrompt();
   const adminStatus = useQuery({
     queryKey: ["admin", "status"],
     queryFn: () => getAdminStatus(),
@@ -18,15 +43,23 @@ export function AppHeader() {
     retry: false,
   });
   const navLinks = [
-    { to: "/dashboard", label: "Dashboard" },
-    { to: "/timetable", label: "Timetable" },
-    { to: "/reminders", label: "Reminders" },
-    { to: "/reading", label: "Reading" },
+    { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { to: "/timetable", label: "Timetable", icon: CalendarDays },
+    { to: "/reminders", label: "Reminders", icon: ListTodo },
+    { to: "/reading", label: "Reading", icon: BookOpen },
     { to: "/feedback", label: "Feedback", icon: MessageSquareText },
+    { to: "/leaderboard", label: "Leaderboard", icon: Trophy },
     { to: "/notifications", label: "Notifications", icon: Bell },
     { to: "/settings", label: "Settings", icon: Settings },
     ...(adminStatus.data?.isAdmin ? [{ to: "/admin", label: "Admin", icon: Shield }] : []),
   ] as const;
+
+  async function handleInstall() {
+    const result = await install();
+    if (result === "installed") toast.success("Study Bud is ready on your home screen.");
+    if (result === "unavailable")
+      toast.error("One-tap installation isn't available in this browser.");
+  }
 
   async function handleSignOut() {
     let pushCleanupFailed = false;
@@ -94,7 +127,7 @@ export function AppHeader() {
           </span>
           <span className="font-display text-lg font-semibold text-foreground">Study Bud</span>
         </Link>
-        <nav className="flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Main">
+        <nav className="hidden min-w-0 items-center gap-1 lg:flex" aria-label="Main">
           {navLinks.map((link) => (
             <Link
               key={link.to}
@@ -103,27 +136,78 @@ export function AppHeader() {
               className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:px-3"
               activeProps={{ className: "bg-secondary/60 text-secondary-foreground" }}
             >
-              {"icon" in link ? <link.icon className="size-4 sm:hidden" /> : null}
-              <span className={"icon" in link ? "hidden sm:inline" : undefined}>{link.label}</span>
+              {link.label}
             </Link>
           ))}
         </nav>
-        {adminStatus.error && (
-          <span className="shrink-0 text-xs text-destructive" role="status">
-            Admin check unavailable
-          </span>
-        )}
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2"
-          onClick={() => {
-            handleSignOut().catch(() => toast.error("Sign-out hit a snag — please try once more."));
-          }}
-        >
-          <LogOut className="size-4" />
-          <span className="hidden sm:inline">Sign out</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          {adminStatus.error && (
+            <span className="hidden shrink-0 text-xs text-destructive sm:inline" role="status">
+              Admin check unavailable
+            </span>
+          )}
+          {!installed && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              aria-label="Install Study Bud"
+              onClick={() => {
+                handleInstall().catch(() => toast.error("Study Bud couldn't start installation."));
+              }}
+            >
+              <Download className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Install</span>
+            </Button>
+          )}
+          <Sheet>
+            <SheetTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                className="lg:hidden"
+                aria-label="Open navigation menu"
+              >
+                <Menu aria-hidden="true" />
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-[85vw] max-w-sm">
+              <SheetHeader className="text-left">
+                <SheetTitle>Study Bud menu</SheetTitle>
+                <SheetDescription>Choose a page to open.</SheetDescription>
+              </SheetHeader>
+              <nav className="mt-6 flex flex-col gap-1" aria-label="Main menu">
+                {navLinks.map((link) => (
+                  <SheetClose asChild key={link.to}>
+                    <Link
+                      to={link.to}
+                      activeOptions={{ exact: true }}
+                      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                      activeProps={{ className: "bg-secondary/60 text-secondary-foreground" }}
+                    >
+                      <link.icon className="size-4" aria-hidden="true" />
+                      {link.label}
+                    </Link>
+                  </SheetClose>
+                ))}
+              </nav>
+            </SheetContent>
+          </Sheet>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            aria-label="Sign out"
+            onClick={() => {
+              handleSignOut().catch(() =>
+                toast.error("Sign-out hit a snag — please try once more."),
+              );
+            }}
+          >
+            <LogOut className="size-4" />
+            <span className="hidden sm:inline">Sign out</span>
+          </Button>
+        </div>
       </div>
     </header>
   );

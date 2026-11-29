@@ -13,7 +13,10 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { initializeInstallPrompt } from "@/hooks/use-install-prompt";
 import { Toaster } from "@/components/ui/sonner";
+
+if (typeof window !== "undefined") initializeInstallPrompt();
 
 function NotFoundComponent() {
   return (

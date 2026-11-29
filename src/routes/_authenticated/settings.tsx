@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Download, Loader2, Moon, Sun, UserRound } from "lucide-react";
+import { Accessibility, Download, Loader2, Palette, UserRound } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppHeader } from "@/components/layout/app-header";
@@ -20,9 +20,23 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { deleteMyAccount } from "@/lib/account.functions";
-import { applyTheme, type AppTheme } from "@/lib/theme";
+import {
+  applyAppearance,
+  applyTheme,
+  isAppTheme,
+  isTextSize,
+  type AppTheme,
+  type TextSize,
+} from "@/lib/theme";
 
 const profileQuery = (userId: string) => ({
   queryKey: ["settings", "profile", userId],
@@ -71,7 +85,12 @@ function SettingsPage() {
   const [course, setCourse] = useState(profile.course_of_study ?? "");
   const [level, setLevel] = useState(profile.level ?? "");
   const [churchUnit, setChurchUnit] = useState(profile.church_unit ?? "");
-  const [theme, setTheme] = useState<AppTheme>(profile.theme === "dark" ? "dark" : "light");
+  const [shareStreaks, setShareStreaks] = useState(profile.share_streaks);
+  const [theme, setTheme] = useState<AppTheme>(isAppTheme(profile.theme) ? profile.theme : "light");
+  const [textSize, setTextSize] = useState<TextSize>(
+    isTextSize(profile.text_size) ? profile.text_size : "medium",
+  );
+  const [reduceMotion, setReduceMotion] = useState(profile.reduce_motion);
   const [savingTheme, setSavingTheme] = useState(false);
   const [preferences, setPreferences] = useState({
     classMinutes: profile.notify_class_minutes,
@@ -88,8 +107,8 @@ function SettingsPage() {
       : "unsupported";
 
   useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+    applyAppearance({ theme, textSize, reduceMotion });
+  }, [theme, textSize, reduceMotion]);
 
   const setPreference = (key: keyof typeof preferences, value: boolean | number) => {
     setPreferences((current) => ({ ...current, [key]: value }));
@@ -107,7 +126,7 @@ function SettingsPage() {
       if (error) throw error;
 
       queryClient.setQueryData(profileQuery(user.id).queryKey, { ...profile, theme: nextTheme });
-      toast.success(`${nextTheme === "dark" ? "Dark" : "Light"} theme enabled.`);
+      toast.success(`${themeLabel(nextTheme)} theme enabled.`);
     } catch (error) {
       console.error("Study Bud couldn't save the selected theme.", error);
       setTheme(previousTheme);
@@ -127,7 +146,10 @@ function SettingsPage() {
         course_of_study: course.trim(),
         level: level.trim(),
         church_unit: churchUnit.trim() || null,
+        share_streaks: shareStreaks,
         theme,
+        text_size: textSize,
+        reduce_motion: reduceMotion,
         notify_class_minutes: preferences.classMinutes,
         notify_deadline_day: preferences.deadlineDay,
         notify_deadline_hour: preferences.deadlineHour,
@@ -139,7 +161,10 @@ function SettingsPage() {
       toast.error("Those settings didn't save — please try again.");
       return;
     }
-    await queryClient.invalidateQueries({ queryKey: ["settings", "profile", user.id] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["settings", "profile", user.id] }),
+      queryClient.invalidateQueries({ queryKey: ["leaderboard", "streaks"] }),
+    ]);
     toast.success("Settings saved.");
   }
 
@@ -315,24 +340,77 @@ function SettingsPage() {
         </section>
 
         <section className="mt-7 border-b pb-6">
-          <h2 className="font-display text-xl font-semibold">Appearance</h2>
-          <div className="mt-4 flex flex-wrap items-center gap-4">
-            <span className="flex size-10 items-center justify-center rounded-full bg-secondary/50 text-secondary-foreground">
-              {theme === "dark" ? <Moon className="size-5" /> : <Sun className="size-5" />}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">Dark theme</p>
-              <p className="text-sm text-muted-foreground">
-                Choose a softer look for evening study.
+          <h2 className="font-display text-xl font-semibold">Study community</h2>
+          <SettingToggle
+            title="Share my name and streaks on the leaderboard"
+            description="When enabled, your profile name and current and best reading streaks are visible to signed-in Study Bud users. This is off until you opt in."
+            checked={shareStreaks}
+            onCheckedChange={setShareStreaks}
+          />
+        </section>
+
+        <section className="mt-7 border-b pb-6">
+          <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
+            <Palette className="size-5 text-primary" /> Appearance
+          </h2>
+          <div className="mt-4 grid gap-5 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="settings-theme">Color theme</Label>
+              <Select
+                value={theme}
+                onValueChange={(value) => {
+                  if (isAppTheme(value)) void updateTheme(value);
+                }}
+                disabled={savingTheme}
+              >
+                <SelectTrigger id="settings-theme" aria-label="Color theme">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="system">Use device setting</SelectItem>
+                  <SelectItem value="light">Light</SelectItem>
+                  <SelectItem value="dark">Dark</SelectItem>
+                  <SelectItem value="sepia">Sepia</SelectItem>
+                  <SelectItem value="high-contrast">High contrast</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Theme changes apply and save immediately.
               </p>
             </div>
-            <Switch
-              checked={theme === "dark"}
-              aria-label="Dark theme"
-              disabled={savingTheme}
-              onCheckedChange={(checked) => void updateTheme(checked ? "dark" : "light")}
+            <div className="grid gap-1.5">
+              <Label htmlFor="settings-text-size">Text size</Label>
+              <Select
+                value={textSize}
+                onValueChange={(value) => {
+                  if (isTextSize(value)) setTextSize(value);
+                }}
+              >
+                <SelectTrigger id="settings-text-size" aria-label="Text size">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="small">Small</SelectItem>
+                  <SelectItem value="medium">Default</SelectItem>
+                  <SelectItem value="large">Large</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="mt-4">
+            <h3 className="flex items-center gap-2 font-medium">
+              <Accessibility className="size-4 text-primary" /> Accessibility
+            </h3>
+            <SettingToggle
+              title="Reduce motion"
+              description="Limit animations and scrolling effects."
+              checked={reduceMotion}
+              onCheckedChange={setReduceMotion}
             />
           </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Text size and motion changes preview immediately. Select Save settings to keep them.
+          </p>
         </section>
 
         <Button className="mt-6" disabled={saving} onClick={() => void saveSettings()}>
@@ -401,6 +479,21 @@ function SettingsPage() {
       </main>
     </div>
   );
+}
+
+function themeLabel(theme: AppTheme): string {
+  switch (theme) {
+    case "system":
+      return "System";
+    case "light":
+      return "Light";
+    case "dark":
+      return "Dark";
+    case "sepia":
+      return "Sepia";
+    case "high-contrast":
+      return "High contrast";
+  }
 }
 
 function SettingToggle({

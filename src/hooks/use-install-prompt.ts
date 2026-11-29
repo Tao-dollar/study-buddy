@@ -1,39 +1,80 @@
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 };
 
-export function useInstallPrompt() {
-  const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(false);
+type InstallPromptState = {
+  promptEvent: InstallPromptEvent | null;
+  installed: boolean;
+};
 
+const serverState: InstallPromptState = { promptEvent: null, installed: false };
+let state = serverState;
+let initialized = false;
+const subscribers = new Set<() => void>();
+
+function notifySubscribers() {
+  subscribers.forEach((subscriber) => subscriber());
+}
+
+function updateState(nextState: InstallPromptState) {
+  state = nextState;
+  notifySubscribers();
+}
+
+function subscribe(subscriber: () => void) {
+  subscribers.add(subscriber);
+  return () => subscribers.delete(subscriber);
+}
+
+function getSnapshot() {
+  return state;
+}
+
+function getServerSnapshot() {
+  return serverState;
+}
+
+export function initializeInstallPrompt() {
+  if (typeof window === "undefined" || initialized) return;
+  initialized = true;
+
+  const installed =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(display-mode: standalone)").matches;
+  updateState({ ...state, installed });
+
+  window.addEventListener("beforeinstallprompt", (event: Event) => {
+    event.preventDefault();
+    updateState({ ...state, promptEvent: event as InstallPromptEvent });
+  });
+  window.addEventListener("appinstalled", () => {
+    updateState({ promptEvent: null, installed: true });
+  });
+}
+
+export function useInstallPrompt() {
   useEffect(() => {
-    setInstalled(window.matchMedia("(display-mode: standalone)").matches);
-    const onPrompt = (event: Event) => {
-      event.preventDefault();
-      setPromptEvent(event as InstallPromptEvent);
-    };
-    const onInstalled = () => {
-      setInstalled(true);
-      setPromptEvent(null);
-    };
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
+    initializeInstallPrompt();
   }, []);
 
+  const { promptEvent, installed } = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getServerSnapshot,
+  );
+
   async function install(): Promise<"installed" | "dismissed" | "unavailable"> {
-    if (!promptEvent) return "unavailable";
-    await promptEvent.prompt();
-    const choice = await promptEvent.userChoice;
-    if (choice.outcome === "accepted") setInstalled(true);
-    setPromptEvent(null);
-    return choice.outcome;
+    const deferredPrompt = state.promptEvent;
+    if (!deferredPrompt) return "unavailable";
+    updateState({ ...state, promptEvent: null });
+
+    await deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice;
+    if (choice.outcome === "accepted") updateState({ ...state, installed: true });
+    return choice.outcome === "accepted" ? "installed" : "dismissed";
   }
 
   return { canPrompt: promptEvent !== null, installed, install };

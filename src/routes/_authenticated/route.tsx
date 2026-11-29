@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { AppHeader } from "@/components/layout/app-header";
 import { collectStudyAlerts } from "@/lib/study-notifications";
-import { applyTheme } from "@/lib/theme";
+import { applyAppearance, isAppTheme, isTextSize } from "@/lib/theme";
 
 // Integration-managed gate: everything under _authenticated requires a
 // signed-in user. Client-only because the session lives in localStorage.
@@ -41,12 +41,23 @@ function AuthenticatedLayout() {
   useEffect(() => {
     let active = true;
     const syncTheme = async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("profiles")
-        .select("theme")
+        .select("theme, text_size, reduce_motion")
         .eq("id", user.id)
         .maybeSingle();
-      if (active) applyTheme(data?.theme === "dark" ? "dark" : "light");
+      if (error) {
+        console.error("Study Bud couldn't load your appearance preferences.", error);
+        if (active) applyAppearance({ theme: "light" });
+        return;
+      }
+      if (active) {
+        applyAppearance({
+          theme: data && isAppTheme(data.theme) ? data.theme : "light",
+          textSize: data && isTextSize(data.text_size) ? data.text_size : "medium",
+          reduceMotion: data?.reduce_motion ?? false,
+        });
+      }
     };
     void syncTheme();
     return () => {

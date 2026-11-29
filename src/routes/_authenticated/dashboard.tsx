@@ -1,25 +1,16 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import {
-  BookOpen,
-  CalendarDays,
-  Clock,
-  Download,
-  Flame,
-  Lightbulb,
-  MapPin,
-  Sparkles,
-} from "lucide-react";
+import { BookOpen, CalendarDays, Clock, Flame, Lightbulb, MapPin, Sparkles } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { AppHeader } from "@/components/layout/app-header";
 import { ReadingClock } from "@/components/reading/reading-clock";
 import { Button } from "@/components/ui/button";
-import { useInstallPrompt } from "@/hooks/use-install-prompt";
 import { friendlyDate, greetingFor, readingStreak } from "@/lib/greeting";
 import { tipOfTheDay } from "@/lib/tips";
 import { dailyVerseFor } from "@/lib/daily-verse";
-import { toast } from "sonner";
+import { startOfWeek } from "@/lib/reading-planner";
+import { weeklyStudyInsights } from "@/lib/weekly-study-insights";
 
 // day_of_week uses the JS convention: 0 = Sunday … 6 = Saturday.
 function todayIso(): string {
@@ -65,20 +56,47 @@ const streakQuery = (userId: string) =>
   queryOptions({
     queryKey: ["dashboard", "streak", userId],
     queryFn: async () => {
-      const since = new Date();
-      since.setDate(since.getDate() - 60);
       const { data, error } = await supabase
         .from("reading_sessions")
         .select("completed_at")
         .eq("user_id", userId)
         .not("completed_at", "is", null)
-        .gte("completed_at", since.toISOString());
+        .order("completed_at");
       if (error) throw error;
       return readingStreak(
         (data ?? []).map((r) => r.completed_at).filter((d): d is string => d !== null),
       );
     },
   });
+
+const weeklyInsightsQuery = (userId: string) => {
+  const weekStart = startOfWeek(new Date());
+  const weekKey = weekStart.toISOString().slice(0, 10);
+  return queryOptions({
+    queryKey: ["dashboard", "weekly-insights", userId, weekKey],
+    queryFn: async () => {
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekEnd.getDate() + 7);
+      const [sessionsResult, goalsResult] = await Promise.all([
+        supabase
+          .from("reading_sessions")
+          .select("completed_at, minutes_done")
+          .eq("user_id", userId)
+          .not("completed_at", "is", null)
+          .gte("completed_at", weekStart.toISOString())
+          .lt("completed_at", weekEnd.toISOString()),
+        supabase
+          .from("reading_goals")
+          .select("sessions_per_week")
+          .eq("user_id", userId)
+          .eq("active", true),
+      ]);
+      if (sessionsResult.error) throw sessionsResult.error;
+      if (goalsResult.error) throw goalsResult.error;
+      return weeklyStudyInsights(sessionsResult.data ?? [], goalsResult.data ?? []);
+    },
+  });
+};
 
 const dailyTipQuery = queryOptions({
   queryKey: ["public", "daily-tip", new Date().getDay()],
@@ -134,6 +152,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
     context.queryClient.ensureQueryData(todaysClassesQuery(context.user.id));
     context.queryClient.ensureQueryData(upcomingDeadlinesQuery(context.user.id));
     context.queryClient.ensureQueryData(streakQuery(context.user.id));
+    context.queryClient.ensureQueryData(weeklyInsightsQuery(context.user.id));
   },
   component: DashboardPage,
   errorComponent: ({ error }) => (
@@ -148,6 +167,14 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
     </div>
   ),
 });
+
+function formatStudyTime(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  if (hours === 0) return `${remainingMinutes}m`;
+  if (remainingMinutes === 0) return `${hours}h`;
+  return `${hours}h ${remainingMinutes}m`;
+}
 
 function formatTime(value: string): string {
   const [h, m] = value.split(":");
@@ -178,24 +205,14 @@ const PRIORITY_STYLES: Record<string, string> = {
 function DashboardPage() {
   const { profile, user } = Route.useRouteContext();
   const firstName = profile?.name?.split(" ")[0];
-  const { canPrompt, installed, install } = useInstallPrompt();
 
   const { data: classes } = useSuspenseQuery(todaysClassesQuery(user.id));
   const { data: deadlines } = useSuspenseQuery(upcomingDeadlinesQuery(user.id));
   const { data: streak } = useSuspenseQuery(streakQuery(user.id));
+  const weeklyInsights = useQuery(weeklyInsightsQuery(user.id));
   const dailyTip = useQuery(dailyTipQuery);
   const announcements = useQuery(announcementsQuery);
   const verse = dailyVerseFor(new Date());
-
-  async function handleInstall() {
-    const result = await install();
-    if (result === "unavailable") {
-      toast.message("Use your browser menu and choose ‘Install app’ or ‘Add to Home Screen’.");
-    }
-    if (result === "installed") {
-      toast.success("Study Bud is ready on your home screen.");
-    }
-  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -209,12 +226,6 @@ function DashboardPage() {
               {firstName ? `, ${firstName}` : ""}
             </h1>
           </div>
-          {!installed && (
-            <Button variant="outline" className="gap-2" onClick={() => void handleInstall()}>
-              <Download className="size-4" />
-              {canPrompt ? "Install Study Bud" : "Add to home screen"}
-            </Button>
-          )}
         </header>
 
         {announcements.error && (
@@ -284,6 +295,97 @@ function DashboardPage() {
               </p>
             </div>
           </div>
+        </section>
+
+        <section
+          className="mt-6 rounded-2xl border bg-card p-5"
+          aria-labelledby="weekly-insights-heading"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-sm text-muted-foreground">Monday–Sunday</p>
+              <h2 id="weekly-insights-heading" className="mt-1 font-display text-xl font-semibold">
+                Your study this week
+              </h2>
+            </div>
+            {weeklyInsights.data ? (
+              <div className="text-right">
+                <p className="font-display text-2xl font-semibold">
+                  {formatStudyTime(weeklyInsights.data.totalMinutes)}
+                </p>
+                <p className="text-sm text-muted-foreground">study time logged</p>
+              </div>
+            ) : null}
+          </div>
+
+          {weeklyInsights.isPending ? (
+            <p className="mt-5 text-sm text-muted-foreground">Loading your weekly insights…</p>
+          ) : weeklyInsights.error ? (
+            <p role="alert" className="mt-5 text-sm text-destructive">
+              Weekly insights couldn’t load: {weeklyInsights.error.message}
+            </p>
+          ) : weeklyInsights.data ? (
+            <>
+              <div className="mt-5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <p className="text-lg font-semibold">
+                  {weeklyInsights.data.completedSessions}{" "}
+                  {weeklyInsights.data.completedSessions === 1 ? "session" : "sessions"} completed
+                </p>
+                {weeklyInsights.data.weeklyTarget > 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    of {weeklyInsights.data.weeklyTarget} planned this week
+                  </p>
+                ) : (
+                  <Link to="/reading" className="text-sm font-medium text-primary hover:underline">
+                    Set a weekly reading goal
+                  </Link>
+                )}
+              </div>
+              {weeklyInsights.data.weeklyTarget > 0 && (
+                <div
+                  className="mt-2 h-2 overflow-hidden rounded-full bg-secondary"
+                  role="progressbar"
+                  aria-label="Weekly reading goal progress"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={weeklyInsights.data.progress}
+                >
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width]"
+                    style={{ width: `${weeklyInsights.data.progress}%` }}
+                  />
+                </div>
+              )}
+              <ul className="mt-5 grid grid-cols-7 gap-2" aria-label="Daily study time this week">
+                {weeklyInsights.data.days.map((day) => {
+                  const maxMinutes = Math.max(
+                    1,
+                    ...weeklyInsights.data.days.map((item) => item.minutes),
+                  );
+                  const barHeight =
+                    day.minutes > 0 ? `${Math.max(5, (day.minutes / maxMinutes) * 100)}%` : "0%";
+                  return (
+                    <li key={day.date.toISOString()} className="min-w-0 text-center">
+                      <span className="text-xs text-muted-foreground">{day.label}</span>
+                      <div className="mt-2 flex h-20 items-end justify-center rounded-md bg-secondary/30 px-1">
+                        <div
+                          className="w-full max-w-8 rounded-t-md bg-primary"
+                          style={{ height: barHeight }}
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <span className="mt-1 block truncate text-xs font-medium">
+                        {formatStudyTime(day.minutes)}
+                      </span>
+                      <span className="sr-only">
+                        {day.sessions} completed {day.sessions === 1 ? "session" : "sessions"}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          ) : null}
         </section>
 
         <ReadingClock userId={user.id} />

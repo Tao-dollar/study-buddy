@@ -194,6 +194,7 @@ function ReadingPage() {
       queryClient.invalidateQueries({ queryKey: ["reading", "sessions", user.id] }),
       queryClient.invalidateQueries({ queryKey: ["reading", "active", user.id] }),
       queryClient.invalidateQueries({ queryKey: ["dashboard", "streak", user.id] }),
+      queryClient.invalidateQueries({ queryKey: ["dashboard", "weekly-insights", user.id] }),
     ]);
   }
 

@@ -112,6 +112,7 @@ export function ReadingClock({ userId }: { userId: string }) {
       queryClient.invalidateQueries({ queryKey: ["reading", "sessions", userId] }),
       queryClient.invalidateQueries({ queryKey: ["reading", "active", userId] }),
       queryClient.invalidateQueries({ queryKey: ["dashboard", "streak", userId] }),
+      queryClient.invalidateQueries({ queryKey: ["dashboard", "weekly-insights", userId] }),
     ]);
   }
 

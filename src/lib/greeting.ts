@@ -16,22 +16,23 @@ export function friendlyDate(date: Date = new Date()): string {
   });
 }
 
-/** Consecutive days (ending today or yesterday) with a completed reading session. */
-export function readingStreak(completedDates: string[]): number {
+/** Consecutive UTC days (ending today or yesterday) with a completed reading session. */
+export function readingStreak(completedDates: string[], asOf: Date = new Date()): number {
   const days = new Set(
     completedDates.map((iso) => {
       const d = new Date(iso);
-      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      return `${d.getUTCFullYear()}-${d.getUTCMonth()}-${d.getUTCDate()}`;
     }),
   );
-  const cursor = new Date();
-  const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const cursor = new Date(asOf);
+  const key = (d: Date) => `${d.getUTCFullYear()}-${d.getUTCMonth()}-${d.getUTCDate()}`;
+  cursor.setUTCHours(0, 0, 0, 0);
   // Allow the streak to still count if today hasn't been done yet.
-  if (!days.has(key(cursor))) cursor.setDate(cursor.getDate() - 1);
+  if (!days.has(key(cursor))) cursor.setUTCDate(cursor.getUTCDate() - 1);
   let streak = 0;
   while (days.has(key(cursor))) {
     streak += 1;
-    cursor.setDate(cursor.getDate() - 1);
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
   }
   return streak;
 }

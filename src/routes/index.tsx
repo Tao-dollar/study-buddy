@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, BellRing, BookOpen, CalendarCheck, Flame, Sprout } from "lucide-react";
+import {
+  ArrowRight,
+  BellRing,
+  BookOpen,
+  CalendarCheck,
+  Download,
+  Flame,
+  Sprout,
+} from "lucide-react";
 
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { useInstallPrompt } from "@/hooks/use-install-prompt";
@@ -86,12 +94,12 @@ function HeaderAuthButton() {
 }
 
 function Index() {
-  const { canPrompt, installed, install } = useInstallPrompt();
+  const { installed, install } = useInstallPrompt();
 
   async function handleInstall() {
     const result = await install();
     if (result === "unavailable")
-      toast.message("Use your browser menu and choose ‘Install app’ or ‘Add to Home Screen’.");
+      toast.error("One-tap installation isn't available in this browser.");
     if (result === "installed") toast.success("Study Bud is ready on your home screen.");
   }
 
@@ -135,8 +143,17 @@ function Index() {
               <a href="#features">See how it works</a>
             </Button>
             {!installed && (
-              <Button size="lg" variant="ghost" onClick={() => void handleInstall()}>
-                {canPrompt ? "Install Study Bud" : "Add to your home screen"}
+              <Button
+                size="lg"
+                variant="ghost"
+                onClick={() => {
+                  handleInstall().catch(() =>
+                    toast.error("Study Bud couldn't start installation."),
+                  );
+                }}
+              >
+                <Download className="size-4" aria-hidden="true" />
+                Install Study Bud
               </Button>
             )}
           </div>

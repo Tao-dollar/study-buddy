@@ -201,8 +201,11 @@ export type Database = {
           onboarded: boolean;
           preferred_study_times: string[] | null;
           reminder_time_of_day: string | null;
+          reduce_motion: boolean;
+          share_streaks: boolean;
           slot_minutes: number;
           theme: string;
+          text_size: string;
           timetable_end: string;
           timetable_start: string;
           university: string | null;
@@ -223,8 +226,11 @@ export type Database = {
           onboarded?: boolean;
           preferred_study_times?: string[] | null;
           reminder_time_of_day?: string | null;
+          reduce_motion?: boolean;
+          share_streaks?: boolean;
           slot_minutes?: number;
           theme?: string;
+          text_size?: string;
           timetable_end?: string;
           timetable_start?: string;
           university?: string | null;
@@ -245,8 +251,11 @@ export type Database = {
           onboarded?: boolean;
           preferred_study_times?: string[] | null;
           reminder_time_of_day?: string | null;
+          reduce_motion?: boolean;
+          share_streaks?: boolean;
           slot_minutes?: number;
           theme?: string;
+          text_size?: string;
           timetable_end?: string;
           timetable_start?: string;
           university?: string | null;
@@ -550,6 +559,14 @@ export type Database = {
       complete_reading_session: {
         Args: { p_session_id: string };
         Returns: string;
+      };
+      get_streak_leaderboard: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          best_streak: number;
+          current_streak: number;
+          display_name: string;
+        }[];
       };
     };
     Enums: {
