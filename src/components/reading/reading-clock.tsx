@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import { elapsedMinutes, startOfWeek } from "@/lib/reading-planner";
+import { startOfWeek } from "@/lib/reading-planner";
 import { readingErrorMessage } from "@/lib/reading-clock";
 
 type ReadingGoal = Tables<"reading_goals">;
@@ -120,36 +120,12 @@ export function ReadingClock({ userId }: { userId: string }) {
     if (!goal || activeSession) return;
     setBusy(true);
     try {
-      const startedAt = new Date().toISOString();
-      const pendingSession = sessions
-        .filter(
-          (session) => session.goal_id === goal.id && !session.completed_at && !session.started_at,
-        )
-        .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())[0];
-      const result = pendingSession
-        ? await supabase
-            .from("reading_sessions")
-            .update({ scheduled_at: startedAt, started_at: startedAt })
-            .eq("id", pendingSession.id)
-            .eq("user_id", userId)
-            .is("started_at", null)
-            .is("completed_at", null)
-            .select("id")
-            .maybeSingle()
-        : await supabase
-            .from("reading_sessions")
-            .insert({
-              goal_id: goal.id,
-              user_id: userId,
-              scheduled_at: startedAt,
-              started_at: startedAt,
-            })
-            .select("id")
-            .single();
+      const { data, error } = await supabase.rpc("clock_in_reading_session", {
+        p_goal_id: goal.id,
+      });
 
-      if (result.error || !result.data) {
-        if (result.error)
-          console.error("Study Bud couldn't start a reading session.", result.error);
+      if (error || !data) {
+        if (error) console.error("Study Bud couldn't start a reading session.", error);
         toast.error("Couldn't clock in — please try again.");
         return;
       }
@@ -169,16 +145,9 @@ export function ReadingClock({ userId }: { userId: string }) {
     if (!activeSession?.started_at) return;
     setBusy(true);
     try {
-      const completedAt = new Date();
-      const { error } = await supabase
-        .from("reading_sessions")
-        .update({
-          completed_at: completedAt.toISOString(),
-          minutes_done: elapsedMinutes(activeSession.started_at, completedAt),
-        })
-        .eq("id", activeSession.id)
-        .eq("user_id", userId)
-        .is("completed_at", null);
+      const { error } = await supabase.rpc("clock_out_reading_session", {
+        p_session_id: activeSession.id,
+      });
       if (error) {
         console.error("Study Bud couldn't finish a reading session.", error);
         toast.error("Couldn't clock out — please try again.");

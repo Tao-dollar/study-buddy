@@ -12,22 +12,27 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   toastWarning: vi.fn(),
   applyTheme: vi.fn(),
+  adminStatus: { data: { isAdmin: false }, error: null },
 }));
 
 vi.mock("@tanstack/react-router", async () => {
   const React = await import("react");
   return {
-    Link: ({ children }: { children: ReactNode }) =>
-      React.createElement("a", null, children),
+    Link: ({ children }: { children: ReactNode }) => React.createElement("a", null, children),
     useNavigate: () => mocks.navigate,
   };
 });
 
 vi.mock("@tanstack/react-query", () => ({
+  useQuery: () => mocks.adminStatus,
   useQueryClient: () => ({
     cancelQueries: mocks.cancelQueries,
     clear: mocks.clear,
   }),
+}));
+
+vi.mock("@/lib/admin.functions", () => ({
+  getAdminStatus: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -56,6 +61,7 @@ import { AppHeader } from "./app-header";
 describe("AppHeader sign out", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.adminStatus = { data: { isAdmin: false }, error: null };
     mocks.getSession.mockResolvedValue({
       data: { session: { user: { id: "user-1" } } },
       error: null,
@@ -101,5 +107,16 @@ describe("AppHeader sign out", () => {
     expect(mocks.toastWarning).toHaveBeenCalledWith(
       "Signed out, but background notification cleanup failed.",
     );
+  });
+
+  it("only shows the admin link when the server confirms the user is an admin", () => {
+    mocks.adminStatus = { data: { isAdmin: true }, error: null };
+    const { rerender } = render(<AppHeader />);
+
+    expect(screen.getByText("Admin")).toBeInTheDocument();
+
+    mocks.adminStatus = { data: { isAdmin: false }, error: null };
+    rerender(<AppHeader />);
+    expect(screen.queryByText("Admin")).not.toBeInTheDocument();
   });
 });

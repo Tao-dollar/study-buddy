@@ -245,14 +245,9 @@ function ReadingPage() {
   }
 
   async function completeSession(session: ReadingSession) {
-    const goal = goals.find((item) => item.id === session.goal_id);
-    const { error } = await supabase
-      .from("reading_sessions")
-      .update({
-        completed_at: new Date().toISOString(),
-        minutes_done: goal?.minutes_per_session ?? null,
-      })
-      .eq("id", session.id);
+    const { error } = await supabase.rpc("complete_reading_session", {
+      p_session_id: session.id,
+    });
     if (error) {
       toast.error("Couldn't mark that session done — please try again.");
       return;

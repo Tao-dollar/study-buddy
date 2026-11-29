@@ -1,7 +1,9 @@
-import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
+import { AppHeader } from "@/components/layout/app-header";
 import { collectStudyAlerts } from "@/lib/study-notifications";
 import { applyTheme } from "@/lib/theme";
 
@@ -21,6 +23,20 @@ export const Route = createFileRoute("/_authenticated")({
 
 function AuthenticatedLayout() {
   const { user } = Route.useRouteContext();
+  const location = useLocation();
+  const platformSettings = useQuery({
+    queryKey: ["public", "app-settings"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("app_settings")
+        .select("maintenance_mode, maintenance_message")
+        .eq("id", true)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    refetchInterval: 60_000,
+  });
 
   useEffect(() => {
     let active = true;
@@ -139,5 +155,30 @@ function AuthenticatedLayout() {
     };
   }, [user.id]);
 
-  return <Outlet />;
+  const isAdminRoute = location.pathname === "/admin" || location.pathname.startsWith("/admin/");
+  if (platformSettings.data?.maintenance_mode && !isAdminRoute) {
+    return (
+      <div className="min-h-screen bg-background">
+        <AppHeader />
+        <main className="mx-auto flex max-w-2xl flex-col items-center px-6 py-24 text-center">
+          <h1 className="font-display text-3xl font-semibold">Study Bud is under maintenance</h1>
+          <p className="mt-4 text-muted-foreground">{platformSettings.data.maintenance_message}</p>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <Outlet />
+      {platformSettings.error && (
+        <p
+          role="alert"
+          className="fixed inset-x-0 bottom-0 z-50 border-t bg-background px-4 py-2 text-center text-xs text-destructive"
+        >
+          Platform status couldn’t load: {platformSettings.error.message}
+        </p>
+      )}
+    </>
+  );
 }

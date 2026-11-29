@@ -1,24 +1,32 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
-import { Bell, LogOut, Settings, Sprout } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, LogOut, MessageSquareText, Settings, Shield, Sprout } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { applyTheme } from "@/lib/theme";
-
-const NAV_LINKS = [
-  { to: "/dashboard", label: "Dashboard" },
-  { to: "/timetable", label: "Timetable" },
-  { to: "/reminders", label: "Reminders" },
-  { to: "/reading", label: "Reading" },
-  { to: "/notifications", label: "Notifications", icon: Bell },
-  { to: "/settings", label: "Settings", icon: Settings },
-] as const;
+import { getAdminStatus } from "@/lib/admin.functions";
 
 export function AppHeader() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const adminStatus = useQuery({
+    queryKey: ["admin", "status"],
+    queryFn: () => getAdminStatus(),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const navLinks = [
+    { to: "/dashboard", label: "Dashboard" },
+    { to: "/timetable", label: "Timetable" },
+    { to: "/reminders", label: "Reminders" },
+    { to: "/reading", label: "Reading" },
+    { to: "/feedback", label: "Feedback", icon: MessageSquareText },
+    { to: "/notifications", label: "Notifications", icon: Bell },
+    { to: "/settings", label: "Settings", icon: Settings },
+    ...(adminStatus.data?.isAdmin ? [{ to: "/admin", label: "Admin", icon: Shield }] : []),
+  ] as const;
 
   async function handleSignOut() {
     let pushCleanupFailed = false;
@@ -87,7 +95,7 @@ export function AppHeader() {
           <span className="font-display text-lg font-semibold text-foreground">Study Bud</span>
         </Link>
         <nav className="flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Main">
-          {NAV_LINKS.map((link) => (
+          {navLinks.map((link) => (
             <Link
               key={link.to}
               to={link.to}
@@ -96,12 +104,15 @@ export function AppHeader() {
               activeProps={{ className: "bg-secondary/60 text-secondary-foreground" }}
             >
               {"icon" in link ? <link.icon className="size-4 sm:hidden" /> : null}
-              <span className={"icon" in link ? "hidden sm:inline" : undefined}>
-                {link.label}
-              </span>
+              <span className={"icon" in link ? "hidden sm:inline" : undefined}>{link.label}</span>
             </Link>
           ))}
         </nav>
+        {adminStatus.error && (
+          <span className="shrink-0 text-xs text-destructive" role="status">
+            Admin check unavailable
+          </span>
+        )}
         <Button
           variant="outline"
           size="sm"

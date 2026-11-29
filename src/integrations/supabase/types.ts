@@ -8,6 +8,90 @@ export type Database = {
   };
   public: {
     Tables: {
+      admin_users: {
+        Row: {
+          created_at: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      announcements: {
+        Row: {
+          body: string;
+          created_at: string;
+          created_by: string | null;
+          ends_at: string | null;
+          id: string;
+          is_active: boolean;
+          starts_at: string | null;
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          body: string;
+          created_at?: string;
+          created_by?: string | null;
+          ends_at?: string | null;
+          id?: string;
+          is_active?: boolean;
+          starts_at?: string | null;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          created_by?: string | null;
+          ends_at?: string | null;
+          id?: string;
+          is_active?: boolean;
+          starts_at?: string | null;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      app_settings: {
+        Row: {
+          default_notify_class_minutes: number;
+          default_notify_deadline_day: boolean;
+          default_notify_deadline_hour: boolean;
+          default_notify_reading: boolean;
+          id: boolean;
+          maintenance_message: string;
+          maintenance_mode: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          default_notify_class_minutes?: number;
+          default_notify_deadline_day?: boolean;
+          default_notify_deadline_hour?: boolean;
+          default_notify_reading?: boolean;
+          id?: boolean;
+          maintenance_message?: string;
+          maintenance_mode?: boolean;
+          updated_at?: string;
+        };
+        Update: {
+          default_notify_class_minutes?: number;
+          default_notify_deadline_day?: boolean;
+          default_notify_deadline_hour?: boolean;
+          default_notify_reading?: boolean;
+          id?: boolean;
+          maintenance_message?: string;
+          maintenance_mode?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       courses: {
         Row: {
           code: string;
@@ -35,6 +119,33 @@ export type Database = {
           lecturer?: string | null;
           title?: string | null;
           user_id?: string;
+        };
+        Relationships: [];
+      };
+      daily_tips: {
+        Row: {
+          content: string;
+          created_at: string;
+          day_of_week: number;
+          id: string;
+          is_active: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          content: string;
+          created_at?: string;
+          day_of_week: number;
+          id?: string;
+          is_active?: boolean;
+          updated_at?: string;
+        };
+        Update: {
+          content?: string;
+          created_at?: string;
+          day_of_week?: number;
+          id?: string;
+          is_active?: boolean;
+          updated_at?: string;
         };
         Relationships: [];
       };
@@ -387,12 +498,59 @@ export type Database = {
           },
         ];
       };
+      user_reports: {
+        Row: {
+          admin_notes: string | null;
+          category: string;
+          created_at: string;
+          details: string;
+          id: string;
+          status: string;
+          title: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          admin_notes?: string | null;
+          category: string;
+          created_at?: string;
+          details: string;
+          id?: string;
+          status?: string;
+          title: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          admin_notes?: string | null;
+          category?: string;
+          created_at?: string;
+          details?: string;
+          id?: string;
+          status?: string;
+          title?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      clock_in_reading_session: {
+        Args: { p_goal_id: string };
+        Returns: string;
+      };
+      clock_out_reading_session: {
+        Args: { p_session_id: string };
+        Returns: string;
+      };
+      complete_reading_session: {
+        Args: { p_session_id: string };
+        Returns: string;
+      };
     };
     Enums: {
       entry_kind: "class" | "lab" | "tutorial" | "study";

@@ -1,5 +1,5 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   CalendarDays,
@@ -80,6 +80,34 @@ const streakQuery = (userId: string) =>
     },
   });
 
+const dailyTipQuery = queryOptions({
+  queryKey: ["public", "daily-tip", new Date().getDay()],
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("daily_tips")
+      .select("content")
+      .eq("day_of_week", new Date().getDay())
+      .eq("is_active", true)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  },
+});
+
+const announcementsQuery = queryOptions({
+  queryKey: ["public", "announcements"],
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("announcements")
+      .select("id, title, body, created_at")
+      .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .limit(5);
+    if (error) throw error;
+    return data;
+  },
+});
+
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
     meta: [
@@ -155,6 +183,8 @@ function DashboardPage() {
   const { data: classes } = useSuspenseQuery(todaysClassesQuery(user.id));
   const { data: deadlines } = useSuspenseQuery(upcomingDeadlinesQuery(user.id));
   const { data: streak } = useSuspenseQuery(streakQuery(user.id));
+  const dailyTip = useQuery(dailyTipQuery);
+  const announcements = useQuery(announcementsQuery);
   const verse = dailyVerseFor(new Date());
 
   async function handleInstall() {
@@ -187,6 +217,27 @@ function DashboardPage() {
           )}
         </header>
 
+        {announcements.error && (
+          <p role="alert" className="mt-4 text-sm text-destructive">
+            Announcements couldn’t load: {announcements.error.message}
+          </p>
+        )}
+        {announcements.data?.length ? (
+          <section aria-label="Announcements" className="mt-5 space-y-3">
+            {announcements.data.map((announcement) => (
+              <article
+                key={announcement.id}
+                className="rounded-2xl border border-primary/20 bg-primary/5 p-4"
+              >
+                <h2 className="font-medium">{announcement.title}</h2>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+                  {announcement.body}
+                </p>
+              </article>
+            ))}
+          </section>
+        ) : null}
+
         {/* Streak, tip, and verse of the day */}
         <section className="mt-8 grid gap-4 sm:grid-cols-2">
           <div className="flex items-center gap-4 rounded-2xl border bg-card p-5">
@@ -210,7 +261,14 @@ function DashboardPage() {
             </span>
             <div>
               <p className="text-sm font-medium text-foreground">Tip of the day</p>
-              <p className="mt-1 text-sm text-muted-foreground">{tipOfTheDay()}</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {dailyTip.data?.content ?? tipOfTheDay()}
+              </p>
+              {dailyTip.error && (
+                <p role="alert" className="mt-1 text-xs text-destructive">
+                  The managed tip couldn’t load; showing the built-in tip instead.
+                </p>
+              )}
             </div>
           </div>
           <div className="flex items-start gap-4 rounded-2xl border bg-card p-5">
